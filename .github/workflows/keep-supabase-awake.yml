@@ -1,0 +1,29 @@
+name: Keep database awake
+
+# Supabase pauses free projects after 7 days without activity.
+# This runs a small read against the items table every 3 days so that never happens.
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read one row from items
+        env:
+          SUPABASE_URL: https://anuqikzewatebassozfh.supabase.co
+          # Publishable key, the same one in index.html (safe to be public).
+          SUPABASE_KEY: sb_publishable_Oy3OaV9bDSfR8Ow5MESqCQ_vBuJkpYt
+          # Optional: add a repo secret POOKIE_KEY to read through the list policy.
+          # Without it the query still runs in Postgres (RLS just returns no rows), which counts as activity.
+          POOKIE_KEY: ${{ secrets.POOKIE_KEY }}
+        run: |
+          status=$(curl -sS -o body.json -w '%{http_code}' \
+            "$SUPABASE_URL/rest/v1/items?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "x-pookie-key: ${POOKIE_KEY:-}")
+          echo "HTTP $status"
+          cat body.json; echo
+          test "$status" = "200"
